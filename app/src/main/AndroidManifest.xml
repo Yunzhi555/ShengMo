@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- 用于：①「引擎与模型」页主动下载可选模型；② 用户显式启用「API 转写」引擎时调用其配置的在线接口。
+         默认 SenseVoice/Whisper/Qwen3 本地引擎的转写过程完全离线，不产生网络请求。 -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- 转写前台服务（媒体处理类型） -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROCESSING" />
+    <!-- Android 14 及以下用 dataSync 作为前台类型（mediaProcessing 类型 API 35 才引入，
+         API 34 传入会被系统拒绝；Android 15+ 始终用 mediaProcessing） -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- Android 13+ 展示转写进度/完成通知 -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- 仅 Android 8/9（API 26-28）写公共下载目录 Download/ShengMo 时需要；Android 10+ 用 MediaStore 不需要 -->
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28" />
+
+    <application
+        android:name=".ShengMoApp"
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.ShengMo"
+        android:extractNativeLibs="false">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode|density|fontScale"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- 日志/崩溃捕获最早入口：ContentProvider.onCreate 早于 Application.onCreate -->
+        <provider
+            android:name=".log.LogBootProvider"
+            android:authorities="${applicationId}.logboot"
+            android:exported="false" />
+
+        <!-- Android 15+ 用 mediaProcessing；Android 14 及以下退回 dataSync（见 TranscriptionService） -->
+        <service
+            android:name=".service.TranscriptionService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProcessing|dataSync" />
+    </application>
+
+</manifest>

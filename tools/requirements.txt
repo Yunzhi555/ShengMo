@@ -1,0 +1,3 @@
+# 声墨 Python 对照脚本依赖（仅电脑端使用，不打进 APK）
+sherpa-onnx>=1.10
+numpy

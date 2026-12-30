@@ -1,0 +1,26 @@
+# Gradle / 构建产物
+.gradle/
+build/
+app/build/
+local.properties
+*.iml
+.idea/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# 本仓库按用户本人要求：keystore 与 keystore.properties 一起提交（风险见 README 的「签名与密钥」章节）
+# 因此这里不忽略 keystore.properties 和 signing/*.jks
+
+# 系统文件
+.DS_Store
+Thumbs.db
+
+# 模型二进制（约 340MB，SenseVoice 单文件 239MB 超过 GitHub 100MB 限制）
+# 克隆后运行 bash tools/fetch_models.sh 下载并校验；交付包内已带本地文件
+app/src/main/assets/models/
+
+# Python 对照脚本的输出
+tools/out/
+__pycache__/
+*.pyc
