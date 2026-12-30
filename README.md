@@ -2,6 +2,8 @@
 
 离线音频转写 Android 应用：选音频文件 → 解码并重采样为 16kHz 单声道 → Silero VAD 切句 →（自动时）LID 判语种 → SenseVoice-Small int8 逐段识别 → 标点二次切分并分配时间轴 → 输出 SRT / TXT → 保存历史 → 可编辑、复制、分享、导出。**默认离线引擎下音频与识别文本全程留在本机，转写不需要网络；另提供可选的「API 转写」在线引擎（需用户自行配置接口与密钥，使用时会联网上传音频）。**
 
+提供两种 APK：**完整版**（内置约 340MB 模型，装好即离线可用）与**空壳版**（不含模型，APK 约 37MB，首次使用时在「引擎与模型 → 模型」里从本仓库 `models-v1` Release 下载模型并校验 sha256）。
+
 - 应用名：**声墨**
 - 包名：`com.shengmo.audioscribe`
 - 目标机型：红米 K70（骁龙 8 Gen 2 / 12GB / arm64-v8a），`minSdk 26`、`targetSdk 35`，APK 只含 `arm64-v8a`
@@ -111,6 +113,15 @@ v1.0 在 Android 16（红米 K70，targetSdk 35）点「开始转写」必闪退
   - **密钥存储**：配置（含 API Key）保存在 `SharedPreferences("sm_api")` 应用私有目录；界面只显示掩码；`allowBackup=false` 不参与备份/云同步；删除配置即清除。仅在使用 API 引擎转写或点击「测试连接」时联网，切回本地引擎即完全离线。
 - 版本 `versionCode 6 / versionName 1.4.0`。
 
+### v1.4.1 更新说明（2026-12-30）
+
+- **新增空壳版构建**：`tools/build_shell_apk.sh` 会把 `app/src/main/assets/models` 暂时移出，再加 `-PshengmoShell=true` 构建，产出的 APK 不包含约 340MB 模型（实测约 37MB），构建结束后自动还原模型目录。
+- **空壳版可按需下载内置模型**：`models.json` 为默认三件套的每个文件补了 `url`（指向本仓库 `models-v1` Release 的模型文件，并保留原 sha256/大小校验）；`ModelManager` 新增 `hasBundledAssets()` / `isAssetBacked()`：
+  - 启动时若安装包不含模型资产，`ensureBundledReleased()` 直接跳过（不再报「缺少内置资源路径」错误）；
+  - 模型卡片对空壳版显示「下载（xxxMB）」，点击后逐文件 HTTP 下载（支持断点续传 / 取消 / sha256 校验），下载完成即可离线转写；
+  - `restoreBundled()` 在无内置资产时自动转为下载；已下载的内置模型支持「校验完整性 / 删除」。
+- 版本 `versionCode 7 / versionName 1.4.1`；空壳版为 `1.4.1-shell`（同签名、同 versionCode，可与完整版互相覆盖安装）。
+
 ---
 
 ## 2. 构建
@@ -132,7 +143,7 @@ v1.0 在 Android 16（红米 K70，targetSdk 35）点「开始转写」必闪退
 
 ### 2.2 准备模型
 
-默认三件套（约 340MB）**不会提交进 git**（SenseVoice 单文件 239MB，超过 GitHub 普通仓库 100MB 限制）：
+默认三件套（约 340MB）**不会提交进 git**（但已上传到本仓库 `models-v1` Release，供空壳版按需下载）（SenseVoice 单文件 239MB，超过 GitHub 普通仓库 100MB 限制）：
 
 ```bash
 bash tools/fetch_models.sh                 # 下载 SenseVoice int8 + Silero VAD + Whisper tiny LID 并校验 sha256
@@ -144,13 +155,19 @@ bash tools/fetch_models.sh --with-whisper  # 可选：再下 Whisper small int8�
 ### 2.3 构建命令
 
 ```bash
-# 单元测试（55 个 JVM 用例：重采样抗混叠 / 字幕切分 / 模型清单 / 日志与崩溃恢复 / 导出命名 / 引擎配置解析 / API 请求响应与本机 HTTP 往返）
+# 单元测试（56 个 JVM 用例：重采样抗混叠 / 字幕切分 / 模型清单 / 日志与崩溃恢复 / 导出命名 / 引擎配置解析 / API 请求响应与本机 HTTP 往返）
 ./gradlew :app:testDebugUnitTest
 
-# Release APK（使用仓库内 signing/shengmo-release.jks + keystore.properties 签名）
+# 完整版 Release APK（内置模型；使用仓库内 signing/shengmo-release.jks + keystore.properties 签名）
 ./gradlew :app:assembleRelease
-# 产物：app/build/outputs/apk/release/app-release.apk
+# 产物：app/build/outputs/apk/release/app-release.apk（约 363MB）
+
+# 空壳版 Release APK（不打包内置模型，约 37MB；构建脚本会自动还原模型目录）
+bash tools/build_shell_apk.sh
+OUT_APK=/path/ShengMo-v1.4.1-shell.apk bash tools/build_shell_apk.sh   # 可选：同时复制到指定路径
 ```
+
+空壳版安装后，首次打开需在 Wi-Fi 下进入「引擎与模型 → 模型」，依次点「下载」获取 SenseVoice（约 228MB）、Silero VAD（约 0.6MB）、语种识别模型（约 98MB）；下载地址为 `https://github.com/Yunzhi555/ShengMo/releases/download/models-v1/...`，下载完成后仍是完全离线运行。
 
 也可以在 Android Studio 中直接打开仓库根目录，选择 `app` 运行。`settings.gradle.kts` 已配置阿里云/腾讯镜像优先、官方仓库兜底，网络畅通时可直接删掉镜像行。
 
@@ -219,9 +236,9 @@ app/src/main/java/com/shengmo/audioscribe/
 ├── log/                       SmLog（纯 Kotlin 日志核心/崩溃落盘/上次日志恢复）、SmLogAndroid（logcat/设备信息/异常退出检测/剪贴板/导出/分享）、LogBootProvider（最早初始化）
 ├── service/                   TranscribeRunner（进程级任务执行器，全部异常兜底）、TranscriptionService（前台保活 + 通知，按 API 分级选择 FGS 类型）
 └── ui/                        theme、AppNav、HomeScreen(+ViewModel)、HistoryScreen、ModelsScreen、ApiPage（API 配置/编辑页）、SettingsScreen、LogScreen、Components
-app/src/test/java/...          55 个 JVM 单测
+app/src/test/java/...          56 个 JVM 单测
 app/src/main/assets/           models.json + engine_catalog.json + models/（模型二进制，不入库）
-tools/                         fetch_models.sh、reference_pipeline.py（Python 对照脚本，不进 APK）
+tools/                         fetch_models.sh（下载模型）、build_shell_apk.sh（空壳版构建）、reference_pipeline.py（Python 对照脚本，不进 APK）
 signing/ + keystore.properties Release 签名（按你的要求入库）
 ```
 
@@ -256,6 +273,7 @@ signing/ + keystore.properties Release 签名（按你的要求入库）
 | 12 | 引擎与模型页两级结构；日志导出 TXT 默认存到同一输出文件夹 | ✅ 代码已实现 / 真机待验 | `ModelsScreen` 概览（引擎 / 模型 + 已就绪/未就绪）→ 引擎列表（点选即默认）/ 模型列表（下载/校验/重新释放/删除/设为默认/导入）+ 辅助模型；`LogScreen` 导出 TXT 走 `OutputFolder.saveText` |
 | 13 | 引擎页可自主添加引擎并选择（含 Qwen3-ASR 及以后的引擎） | ✅ 单测通过（配置解析）/ Qwen3 模型已在云端用 sherpa-onnx 1.12.34 验证 / 真机待验 | `EngineJsonTest` 4 个用例；`EngineStore` + `assets/engine_catalog.json`（Qwen3-ASR）；`ModelsScreen`「添加引擎」页（推荐引擎 / 本地 JSON 导入）；`Qwen3Engine` 128 维特征；Python 1.12.34 用同一模型目录识别 `fast1.wav`（11.4s）输出正常中文，`raokouling.wav`/`noise2.wav` 同样通过 |
 | 14 | 引擎与模型一级界面新增「API 转写」独立选项：可配置并调用 API 转写（OpenAI 兼容 / 通义千问 Qwen3-ASR），支持测试连接、设为当前引擎、多配置管理 | ✅ 单测通过（含本机 HTTP 模拟的真实请求往返）/ 真实公网 API 需有效密钥真机验证 | `ApiClientTest` 13 例（端点拼接、URL 校验、掩码、配置校验与 JSON 往返、WAV 头、OpenAI 响应/时间戳裁剪、Qwen 响应、错误映射、请求体构造）；`ApiClientHttpTest` 6 例（本机 `MiniHttpServer` 验证 Authorization、multipart 字段、verbose_json 降级 json、Qwen base64 WAV 往返、401 不重试并带服务端原因、500 重试 3 次、测试连接 1 秒音频）；`ModelsScreen` 一级第三张卡 + `ApiPage`/`ApiEditPage` |
+| 15 | 空壳版 APK（不含模型）可正常安装，按需从仓库下载内置模型 | ✅ 单测通过（下载地址/哈希清单）/ 真机待验 | `tools/build_shell_apk.sh`；空壳 APK 37,217,878 字节，`assets/models/` 条目 0，versionCode 7 / 1.4.1-shell；`models.json` 5 个内置文件均带 `models-v1` Release 下载地址；`ModelManager.hasBundledAssets()` / `isAssetBacked()`；`ModelCatalogTest` 56 例全部通过 |
 
 > 云端环境无法连接真机，因此第 2、3、9、10 项的"真机运行"需要你在红米 K70 上安装 APK 后确认；若发现问题，请用「设置 → 运行日志 → 导出 TXT」把日志发回，可按日志里的阶段与堆栈直接定位。
 
@@ -266,6 +284,10 @@ signing/ + keystore.properties Release 签名（按你的要求入库）
 仓库内 `.gitignore` 已忽略 `build/`、`.gradle/`、`local.properties`、模型二进制（`app/src/main/assets/models/`）与 `tools/out/`；**按你的要求保留** `signing/shengmo-release.jks` 与 `keystore.properties` 入库。
 
 仓库地址：<https://github.com/Yunzhi555/ShengMo>（`main` 分支）。
+
+已发布的 Release：
+- [`v1.4.1`](https://github.com/Yunzhi555/ShengMo/releases/tag/v1.4.1)：空壳版 APK（`ShengMo-v1.4.1-shell.apk`，约 37MB）与完整版 APK（`ShengMo-v1.4.1-release.apk`）
+- [`models-v1`](https://github.com/Yunzhi555/ShengMo/releases/tag/models-v1)：空壳版按需下载的默认三件套模型文件（约 343MB）
 
 ```bash
 git clone https://github.com/Yunzhi555/ShengMo.git
@@ -291,7 +313,8 @@ bash tools/fetch_models.sh      # 下载并校验默认三件套（约 340MB）
 6. **`extractNativeLibs=false`** 由 AGP 根据 `useLegacyPackaging=false` 自动写入清单，无需在 `AndroidManifest.xml` 手写。
 7. **API 转写按 VAD 段逐段请求**（每段 ≤30 秒）：时间轴能对齐 VAD 段、也满足 Qwen3-ASR 的单次限制，但长音频会产生较多次请求（约每小时 100+ 次），受服务商限流与计费影响；后续如需更快可在 `ApiClient` 内合并多段为 ≤5 分钟的大块（会牺牲部分 VAD 边界精度）。
 8. **API 模式下音频会上传到所配置的第三方接口**，请确认隐私要求；API Key 以明文保存在应用私有 `SharedPreferences("sm_api")`（未 root 设备上其他应用无法读取，不参与备份），不提供加密存储。
-9. **通义千问 Qwen3-ASR 预设地址**为 `https://dashscope.aliyuncs.com/compatible-mode/v1`；若控制台给出带业务空间 ID 的专属域名（`https://<空间ID>.cn-beijing.maas.aliyuncs.com/compatible-mode/v1`），在编辑页整段替换 Base URL 即可。
+9. **空壳版首次使用需联网下载模型**（约 343MB，来自本仓库 `models-v1` Release）；下载完成后完全离线。空壳版与完整版同签名、同 versionCode，可互相覆盖安装；整机/应用数据清除后需重新下载。
+10. **通义千问 Qwen3-ASR 预设地址**为 `https://dashscope.aliyuncs.com/compatible-mode/v1`；若控制台给出带业务空间 ID 的专属域名（`https://<空间ID>.cn-beijing.maas.aliyuncs.com/compatible-mode/v1`），在编辑页整段替换 Base URL 即可。
 
 ---
 

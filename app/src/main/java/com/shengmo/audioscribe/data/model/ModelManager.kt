@@ -46,6 +46,10 @@ object ModelManager {
 
     @Volatile
     private var appContext: Context? = null
+
+    /** 安装包内是否带有内置模型资产：完整版 true，空壳版 false。 */
+    @Volatile
+    private var bundledAssetsInApk: Boolean? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val downloadJobs = ConcurrentHashMap<String, Job>()
 
@@ -74,6 +78,22 @@ object ModelManager {
     fun dirFor(spec: ModelSpec): File = File(modelsRoot(), spec.relativePath)
 
     fun specById(id: String): ModelSpec? = catalog.firstOrNull { it.id == id }
+
+    /**
+     * 安装包内是否随包带了内置模型（完整版）。
+     * 空壳版 APK 不包含 assets/models，首次启动不自动释放，改由用户在模型页按需下载。
+     */
+    fun hasBundledAssets(): Boolean {
+        bundledAssetsInApk?.let { return it }
+        val ctx = appContext ?: return false
+        val first = catalog.firstOrNull { it.bundled }?.files?.firstOrNull { !it.assetPath.isNullOrBlank() } ?: return false
+        val exists = runCatching { ctx.assets.open(first.assetPath!!).use { true } }.getOrDefault(false)
+        bundledAssetsInApk = exists
+        return exists
+    }
+
+    /** 某个内置模型是否可以「从安装包释放」（空壳版为 false，只能下载）。 */
+    fun isAssetBacked(spec: ModelSpec): Boolean = spec.bundled && hasBundledAssets()
 
     /**
      * 解析“默认引擎 id”对应的模型目录：
@@ -142,9 +162,13 @@ object ModelManager {
         scanImported()
     }
 
-    /** 首次启动释放默认三件套；force=true 用于“恢复内置模型”。 */
+    /** 首次启动释放默认三件套；force=true 用于“恢复内置模型”。空壳版不随包带模型，直接跳过。 */
     fun ensureBundledReleased(force: Boolean = false) {
         val ctx = appContext ?: return
+        if (!hasBundledAssets()) {
+            SmLog.i("Model", "安装包未内置模型（空壳版），跳过自动释放；可在「模型」页按需下载")
+            return
+        }
         val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         // 即使上次已释放过，只要当前有内置模型不完整（被删/损坏），也要重新释放
         if (!force && prefs.getBoolean(KEY_BUNDLED_RELEASED, false) && catalog.filter { it.bundled }.all { isComplete(it, verifyHash = false) }) return
@@ -168,6 +192,12 @@ object ModelManager {
 
     fun restoreBundled(id: String) {
         val spec = specById(id) ?: return
+        if (!isAssetBacked(spec)) {
+            // 空壳版安装包里没有模型文件 → 改为从网络下载
+            SmLog.i("Model", "安装包内无内置模型 $id，改为下载")
+            startDownload(id)
+            return
+        }
         scope.launch {
             runCatching { releaseSpec(spec) }.onFailure { SmLog.e("Model", "恢复内置模型失败：$id", it) }
         }
@@ -183,6 +213,7 @@ object ModelManager {
         updateState(spec.id) { it.copy(phase = ModelPhase.RELEASING, progress = 0f, message = null) }
         SmLog.i("Model", "开始释放内置模型 ${spec.id}，目标目录=${dir.absolutePath}，共 ${SmLog.formatBytes(total)}")
         try {
+            if (!isAssetBacked(spec)) throw IOException("安装包未内置该模型（空壳版），请使用「下载」")
             if (!dir.exists()) dir.mkdirs()
             for (file in spec.files) {
                 val assetPath = file.assetPath ?: throw IOException("模型 ${spec.id} 缺少内置资源路径")

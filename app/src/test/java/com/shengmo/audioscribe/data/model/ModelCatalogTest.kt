@@ -110,7 +110,28 @@ class ModelCatalogTest {
         val sv = models.first { it.id == "sensevoice-int8" }
         assertTrue(sv.bundled && sv.isDefault)
         assertTrue(sv.files.all { !it.assetPath.isNullOrBlank() })
-        // 内置默认模型不应依赖下载
-        assertTrue(sv.files.all { it.url == null })
+        // 内置模型同时带下载地址（空壳版 APK 无内置资产时按需下载）
+        assertTrue(sv.files.all { it.url != null })
+    }
+
+    @Test
+    fun bundled_models_have_shell_download_urls() {
+        val json = javaClass.classLoader!!.getResourceAsStream("models.json")?.bufferedReader()?.use { it.readText() }
+            ?: return
+        val models = ModelCatalog.parse(json)
+        val prefix = "https://github.com/Yunzhi555/ShengMo/releases/download/models-v1/"
+        var count = 0
+        for (m in models.filter { it.bundled }) {
+            for (f in m.files) {
+                val url = f.url
+                assertNotNull("${m.id}/${f.name} 缺下载地址", url)
+                assertTrue("${m.id}/${f.name} 下载地址不在 models-v1 Release：$url", url!!.startsWith(prefix))
+                assertEquals("${m.id}/${f.name} sha256 长度", 64, f.sha256.length)
+                assertTrue(f.sizeBytes > 0)
+                count++
+            }
+        }
+        // SenseVoice 2 + VAD 1 + LID 2 = 5 个文件
+        assertEquals(5, count)
     }
 }

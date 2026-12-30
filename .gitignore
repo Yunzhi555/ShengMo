@@ -19,6 +19,7 @@ Thumbs.db
 # 模型二进制（约 340MB，SenseVoice 单文件 239MB 超过 GitHub 100MB 限制）
 # 克隆后运行 bash tools/fetch_models.sh 下载并校验；交付包内已带本地文件
 app/src/main/assets/models/
+.models-backup/
 
 # Python 对照脚本的输出
 tools/out/

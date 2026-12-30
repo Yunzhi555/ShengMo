@@ -139,6 +139,12 @@ class ModelsViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun restoreBundled(id: String) {
+        val spec = ModelManager.specById(id)
+        if (spec != null && !ModelManager.isAssetBacked(spec)) {
+            // 空壳版安装包里没有模型文件：直接走下载
+            download(id)
+            return
+        }
         SmLog.i("Models", "用户请求恢复内置模型 $id")
         ModelManager.restoreBundled(id)
         _events.tryEmit("正在从安装包重新释放…")
@@ -934,6 +940,7 @@ private fun ModelListPage(
                 ModelCard(
                     state = st,
                     isDefaultEngine = st.spec.id == defaultEngineId,
+                    assetBacked = ModelManager.isAssetBacked(st.spec),
                     onDownload = { vm.download(st.spec.id) },
                     onCancel = { vm.cancelDownload(st.spec.id) },
                     onDelete = { vm.deleteModel(st.spec.id) },
@@ -956,6 +963,7 @@ private fun ModelListPage(
                 ModelCard(
                     state = st,
                     isDefaultEngine = false,
+                    assetBacked = ModelManager.isAssetBacked(st.spec),
                     onDownload = { vm.download(st.spec.id) },
                     onCancel = { vm.cancelDownload(st.spec.id) },
                     onDelete = { vm.deleteModel(st.spec.id) },
@@ -1012,6 +1020,7 @@ private fun ModelListPage(
 
         Text(
             "模型来源：sherpa-onnx 官方发布（SenseVoice-Small int8 2024-07-17 版、Silero VAD、Whisper tiny/small）；" +
+                "完整版安装包已内置默认模型，空壳版首次使用时从本仓库的 models-v1 Release 下载并校验 sha256；" +
                 "用户添加的引擎模型来自其配置文件里的下载地址。本地引擎转写不产生网络请求；使用「API 转写」时才会把音频上传到所配置的接口。",
             style = MaterialTheme.typography.bodySmall,
             color = SmColors.TextFaint,
@@ -1040,6 +1049,8 @@ internal fun PageHeader(title: String, subtitle: String, onBack: () -> Unit) {
 private fun ModelCard(
     state: ModelState,
     isDefaultEngine: Boolean,
+    /** 安装包内是否带了该内置模型文件（空壳版为 false，只能下载） */
+    assetBacked: Boolean,
     onDownload: () -> Unit,
     onCancel: () -> Unit,
     onDelete: () -> Unit,
@@ -1111,14 +1122,14 @@ private fun ModelCard(
                         PrimaryButton(text = "设为默认引擎", onClick = onSetDefault, container = SmColors.Primary)
                     }
                     SecondaryButton(text = "校验完整性", onClick = onVerify)
-                    if (spec.bundled) {
+                    if (spec.bundled && assetBacked) {
                         SecondaryButton(text = "重新释放", onClick = onRestore, contentColor = SmColors.Secondary)
                     } else {
                         SecondaryButton(text = "删除", onClick = onDelete, contentColor = SmColors.Error)
                     }
                 }
                 ModelPhase.NOT_INSTALLED, ModelPhase.CORRUPT, ModelPhase.ERROR -> {
-                    if (spec.bundled) {
+                    if (spec.bundled && assetBacked) {
                         PrimaryButton(text = "从安装包释放", onClick = onRestore)
                     } else {
                         PrimaryButton(text = "下载（${formatBytesHuman(spec.totalBytes)}）", onClick = onDownload)

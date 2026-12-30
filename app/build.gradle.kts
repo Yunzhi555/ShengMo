@@ -14,6 +14,9 @@ val keystoreProps = Properties().apply {
     }
 }
 
+// -PshengmoShell=true：空壳版构建标记（配合 tools/build_shell_apk.sh 移除 assets/models 后构建；版本名加 -shell）
+val shellBuild = (project.findProperty("shengmoShell") as String?) == "true"
+
 android {
     namespace = "com.shengmo.audioscribe"
     compileSdk = 35
@@ -22,8 +25,8 @@ android {
         applicationId = "com.shengmo.audioscribe"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "1.4.0"
+        versionCode = 7
+        versionName = if (shellBuild) "1.4.1-shell" else "1.4.1"
         ndk {
             abiFilters += "arm64-v8a"
         }
